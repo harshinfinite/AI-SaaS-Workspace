@@ -7,6 +7,7 @@ import { decode } from 'next-auth/jwt';
 import Doc from '@/server/models/Document';
 import OrgMember from '@/server/models/OrgMember';
 import connectDB from './server/db/mongoose';
+import User from './server/models/User';
 
 const app = next({ dev: process.env.NODE_ENV !== 'production' });
 const handle = app.getRequestHandler();
@@ -51,23 +52,60 @@ app
     io.on('connection', (socket) => {
       console.log('new user connected', socket.id);
       socket.on('join-document', async (documentId) => {
-        await connectDB();
-        const currentDoc = await Doc.findOne({ _id: documentId });
-        if (!currentDoc) {
-          console.log('document does not exists');
-          return;
+        try {
+          await connectDB();
+          const currentDoc = await Doc.findOne({ _id: documentId });
+          if (!currentDoc) {
+            console.log('document does not exists');
+            return;
+          }
+          const isMember = await OrgMember.findOne({
+            orgId: currentDoc.orgId,
+            userId: socket.data.socketAuthId,
+          });
+          if (!isMember) {
+            console.log('not member of this organization');
+            return;
+          }
+          const currentUser = await User.findOne({
+            _id: socket.data.socketAuthId,
+          });
+          if (!currentUser) {
+            console.log(
+              'user not found for socketAuthId',
+              socket.data.socketAuthId
+            );
+            return;
+          }
+          socket.data.userName = currentUser.name;
+          socket.join(documentId);
+          socket.data.documentId = documentId;
+          const joinedSockets = await io.in(documentId).fetchSockets();
+          const activeMembers = joinedSockets.map((s) => ({
+            userId: s.data.socketAuthId,
+            name: s.data.userName,
+          }));
+          io.to(documentId).emit('presence-update', activeMembers);
+          console.log('joined room', documentId);
+        } catch (error) {
+          return console.log('something went wrong in joining room', error);
         }
-        const isMember = await OrgMember.findOne({
-          orgId: currentDoc.orgId,
-          userId: socket.data.socketAuthId,
-        });
-        if (!isMember) {
-          console.log('not member of this organization');
-          return;
+      });
+      socket.on('disconnect', async () => {
+        try {
+          const roomName = socket.data.documentId;
+          if (!roomName) {
+            return;
+          }
+          const joinedSockets = await io.in(roomName).fetchSockets();
+          const activeMembers = joinedSockets.map((s) => ({
+            userId: s.data.socketAuthId,
+            name: s.data.userName,
+          }));
+          io.to(roomName).emit('presence-update', activeMembers);
+        } catch (error) {
+          return console.log('something went wrong', error);
         }
-        socket.join(documentId);
-        socket.data.documentId = documentId;
-        console.log('joined room', documentId);
       });
       socket.on('content-change', (data) => {
         socket.to(socket.data.documentId).emit('content-change', data);

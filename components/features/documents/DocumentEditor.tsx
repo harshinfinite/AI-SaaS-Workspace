@@ -3,14 +3,17 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import EditorToolbar from './EditorToolbar';
 import type { IDocument } from '@/server/models/Document';
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
+import type { PresenceMember } from './ActiveList';
+import ActiveList from './ActiveList';
 
 interface DocEditorProps {
   document: IDocument;
 }
 
 const DocEditor = ({ document }: DocEditorProps) => {
+  const [onlineList, setOnlineList] = useState<PresenceMember[]>([]);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const broadcastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
@@ -27,6 +30,9 @@ const DocEditor = ({ document }: DocEditorProps) => {
     });
     socket.on('content-change', (data) => {
       editorRef.current?.commands.setContent(data);
+    });
+    socket.on('presence-update', (list: PresenceMember[]) => {
+      setOnlineList(list);
     });
     socket.emit('join-document', document._id);
     return () => {
@@ -71,6 +77,7 @@ const DocEditor = ({ document }: DocEditorProps) => {
 
   return (
     <>
+      <ActiveList members={onlineList}></ActiveList>
       <EditorToolbar editor={editor}></EditorToolbar>
       <EditorContent
         editor={editor}
