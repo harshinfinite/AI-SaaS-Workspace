@@ -120,7 +120,7 @@ export async function PUT(
     const newDoc = await Doc.findByIdAndUpdate(
       id,
       { ...result.data },
-      { new: true }
+      { returnDocument: 'after' }
     );
     return NextResponse.json(
       { message: 'Document successfully Updated', updatedDoc: newDoc },
