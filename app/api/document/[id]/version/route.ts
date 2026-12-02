@@ -90,3 +90,54 @@ export async function POST(
     );
   }
 }
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+): Promise<NextResponse> {
+  try {
+    const session = await auth();
+    if (!session || !session.user?.id) {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    }
+    const { id } = await context.params;
+    const currentCookies = await cookies();
+    const activeOrgId = currentCookies.get('activeOrgId')?.value;
+    if (!activeOrgId) {
+      return NextResponse.json(
+        { message: 'NO active organization selected' },
+        { status: 400 }
+      );
+    }
+    await connectDB();
+    const membership = await OrgMember.findOne({
+      userId: session.user.id,
+      orgId: activeOrgId,
+    });
+    if (!membership) {
+      return NextResponse.json(
+        { message: 'Not member of this Organization' },
+        { status: 403 }
+      );
+    }
+    const curDoc = await Doc.findOne({ _id: id, orgId: activeOrgId });
+    if (!curDoc) {
+      return NextResponse.json(
+        { message: 'Document not found' },
+        { status: 404 }
+      );
+    }
+    const versionList = await DocVersion.find({
+      orgId: activeOrgId,
+      documentId: id,
+    })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .select('-content');
+    return NextResponse.json({ versions: versionList }, { status: 200 });
+  } catch {
+    return NextResponse.json(
+      { message: 'Something went wrong' },
+      { status: 500 }
+    );
+  }
+}

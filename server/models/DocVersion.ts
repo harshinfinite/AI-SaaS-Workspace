@@ -38,6 +38,7 @@ const DocVersionSchema = new Schema(
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );
+DocVersionSchema.index({ documentId: 1, createdAt: -1 });
 const DocVersion =
   mongoose.models.DocVersion ||
   mongoose.model<IDocVersion>('DocVersion', DocVersionSchema);
