@@ -7,6 +7,7 @@ import OrgMember from '@/server/models/OrgMember';
 import { canEditContent } from '@/lib/permission';
 import Doc, { IContributor } from '@/server/models/Document';
 import { versionMessageSchema } from '@/lib/validations/version';
+import User from '@/server/models/User';
 import DocVersion from '@/server/models/DocVersion';
 
 export async function POST(
@@ -132,7 +133,8 @@ export async function GET(
     })
       .sort({ createdAt: -1 })
       .limit(50)
-      .select('-content');
+      .select('-content')
+      .populate('userId', 'name');
     return NextResponse.json({ versions: versionList }, { status: 200 });
   } catch {
     return NextResponse.json(
